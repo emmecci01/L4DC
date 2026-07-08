@@ -147,5 +147,5 @@ modelling/tuning issue that should be investigated before moving to the next pha
 
 ## 9. Author
 
-[name] -- [university/course info]
+Mariachiara Bruno and Giovanni Antonucci
 Learning for Dynamics and Control, A.Y. 2024-2025, Prof. Luigi Glielmo
