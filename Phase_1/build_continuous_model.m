@@ -2,23 +2,6 @@ function model = build_continuous_model(theta)
 % BUILD_CONTINUOUS_MODEL Builds the continuous-time state-space matrices of
 % the physiological glucose-insulin model, including the insulin-independent
 % physical activity (PA) subsystem, as defined in eq. (1) of the article.
-%
-% State vector: x = [x1 x2 x3 x4 x5 x6 x7]'
-%
-% Continuous-time model:
-%   xdot = A*x + Bu*u + Br*r + Bp*p + E
-%   y    = C*x
-% with:
-%   u [U/min]    : insulin infusion rate (control input)
-%   r [g/min]    : carbohydrate intake rate (meal disturbance)
-%   p [%VO2max]  : physical activity intensity (PA disturbance)
-% 
-% INPUT:
-%   theta - struct with fields theta0...theta7 (from get_patient_params.m)
-%
-% OUTPUT:
-%   model - struct with continuous-time matrices:
-%           A (7x7), Bu (7x1), Br (7x1), Bp (7x1), E (7x1), C (1x7)
 
 t0 = theta.theta0;
 t1 = theta.theta1;
