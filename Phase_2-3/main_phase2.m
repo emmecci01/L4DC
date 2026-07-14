@@ -14,7 +14,7 @@ fprintf('=== PHASE 2: baseline pZMPC ===\n\n');
 N = 72;              % control horizon: 6 hours / Ts = 72 steps
 Umax = 15;            % [U/min]
 Gmin = 54; Gmax = 300; % hard glycemia bounds [mg/dL]
-Ymin = 70; Ymax = 140; % soft target-zone bounds [mg/dL]
+Ymin = 80; Ymax = 150; % soft target-zone bounds [mg/dL]
 Q = 1;
 R = 100;
 rho_hyper = 1e6;      % penalty weight for hyperglycemia slack
@@ -39,19 +39,19 @@ fprintf('Simulation complete. Infeasible steps: %d / %d\n\n', ...
 %% 4. Basic performance indicators (over the simulated 2-day iteration)
 Gm = results.x(1, :);   % glycemia trajectory (includes initial state)
 
-time_in_tight   = 100 * mean(Gm >= 70 & Gm <= 140);
-time_in_range   = 100 * mean(Gm >= 70 & Gm <= 180);
+time_in_tight   = 100 * mean(Gm >= 80 & Gm <= 150);
+time_in_range   = 100 * mean(Gm >= 80 & Gm <= 180);
 time_above_180  = 100 * mean(Gm > 180);
-time_below_70   = 100 * mean(Gm < 70);
+time_below_80   = 100 * mean(Gm < 80);
 time_below_54   = 100 * mean(Gm < 54);
 total_insulin   = sum(results.u) * dTs;   % [U] over the simulated horizon
 
 fprintf('--- Performance over the first iteration (1 day) ---\n');
 fprintf('Mean glycemia        = %.2f mg/dL\n', mean(Gm));
-fprintf('Time in [70,140]     = %.2f %%\n', time_in_tight);
-fprintf('Time in [70,180]     = %.2f %%\n', time_in_range);
+fprintf('Time in [80,150]     = %.2f %%\n', time_in_tight);
+fprintf('Time in [80,180]     = %.2f %%\n', time_in_range);
 fprintf('Time > 180 mg/dL     = %.2f %%\n', time_above_180);
-fprintf('Time < 70  mg/dL     = %.2f %%\n', time_below_70);
+fprintf('Time < 80  mg/dL     = %.2f %%\n', time_below_80);
 fprintf('Time < 54  mg/dL     = %.2f %%\n', time_below_54);
 fprintf('Total insulin        = %.2f U\n\n', total_insulin);
 
@@ -60,7 +60,7 @@ figure('Name','Phase 2 - Baseline pZMPC (first iteration)');
 
 subplot(2,1,1);
 plot(results.t/60, Gm, 'b-', 'LineWidth', 1.2); hold on;
-yline(70, 'g--'); yline(140, 'g--');
+yline(80, 'g--'); yline(150, 'g--');
 xlabel('Time [h]'); ylabel('Glycemia [mg/dL]');
 title('Blood glucose - baseline pZMPC, iteration 0 (1 day, with PA)');
 grid on;

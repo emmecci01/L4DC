@@ -48,7 +48,7 @@ x0_day2 = fit_traj.x(:, end);   % CHAINED: Day 2 starts where Day 1 ended
 N = 72;
 Umax = 15;
 Gmin = 54; Gmax = 300;
-Ymin = 70; Ymax = 140;
+Ymin = 80; Ymax = 150;
 rho_hyper = 1e6;
 rho_hypo  = 1e9;
 
@@ -81,10 +81,10 @@ Gm_fit  = fit_iteration.X(1,:);
 fprintf('--- Comparison: Day 1 (FIT) vs Day 2 (LMPC) -- different real days ---\n');
 fprintf('%-30s %12s %12s\n', '', 'Day 1 (FIT)', 'Day 2 (LMPC)');
 fprintf('%-30s %12.2f %12.2f\n', 'Mean glycemia [mg/dL]', mean(Gm_fit), mean(Gm_lmpc));
-fprintf('%-30s %12.2f %12.2f\n', 'Time in [70,140] [%%]', ...
-    100*mean(Gm_fit>=70 & Gm_fit<=140), 100*mean(Gm_lmpc>=70 & Gm_lmpc<=140));
-fprintf('%-30s %12.2f %12.2f\n', 'Time in [70,180] [%%]', ...
-    100*mean(Gm_fit>=70 & Gm_fit<=180), 100*mean(Gm_lmpc>=70 & Gm_lmpc<=180));
+fprintf('%-30s %12.2f %12.2f\n', 'Time in [80,150] [%%]', ...
+    100*mean(Gm_fit>=80 & Gm_fit<=150), 100*mean(Gm_lmpc>=80 & Gm_lmpc<=150));
+fprintf('%-30s %12.2f %12.2f\n', 'Time in [80,180] [%%]', ...
+    100*mean(Gm_fit>=80 & Gm_fit<=180), 100*mean(Gm_lmpc>=80 & Gm_lmpc<=180));
 fprintf('%-30s %12.2f %12.2f\n', 'Total insulin [U]', ...
     sum(fit_iteration.U)*dTs, sum(results_lmpc.u)*dTs);
 
@@ -102,7 +102,7 @@ figure('Name','Phase 4 - Day 1 (FIT) vs Day 2 (LMPC)');
 subplot(2,1,1);
 plot(fit_iteration.t/60, Gm_fit, 'Color', [0.85 0.33 0.10], 'LineWidth', 1.2); hold on;
 plot(results_lmpc.t/60, Gm_lmpc, 'b-', 'LineWidth', 1.2);
-yline(70,'g--'); yline(140,'g--');
+yline(80,'g--'); yline(150,'g--');
 xlabel('Time within day [h]'); ylabel('Glycemia [mg/dL]');
 legend('Day 1: FIT (weak seed)','Day 2: LMPC (first iteration)','Location','best');
 title('Glycemia: Day 1 (FIT) vs Day 2 (LMPC) -- different real days');

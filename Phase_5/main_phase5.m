@@ -80,15 +80,15 @@ insulin_base = zeros(1,n_days);
 for day = 1:n_days
     Gm = day_results{day}.X(1,:);
     mean_Gm_lmpc(day) = mean(Gm);
-    tight_lmpc(day)   = 100*mean(Gm>=70 & Gm<=140);
-    range_lmpc(day)   = 100*mean(Gm>=70 & Gm<=180);
+    tight_lmpc(day)   = 100*mean(Gm>=80 & Gm<=150);
+    range_lmpc(day)   = 100*mean(Gm>=80 & Gm<=180);
     insulin_lmpc(day) = sum(day_results{day}.U)*dTs;
     infeasible_lmpc(day) = day_results{day}.n_infeasible;
 
     Gmb = baseline_days{day}.X(1,:);
     mean_Gm_base(day) = mean(Gmb);
-    tight_base(day)   = 100*mean(Gmb>=70 & Gmb<=140);
-    range_base(day)   = 100*mean(Gmb>=70 & Gmb<=180);
+    tight_base(day)   = 100*mean(Gmb>=80 & Gmb<=150);
+    range_base(day)   = 100*mean(Gmb>=80 & Gmb<=180);
     insulin_base(day) = sum(baseline_days{day}.U)*dTs;
 end
 
@@ -117,7 +117,7 @@ grid on;
 subplot(3,1,2);
 plot(1:n_days, tight_base, 'o--', 'Color', [0.5 0.5 0.5], 'LineWidth', 1.2); hold on;
 plot(1:n_days, tight_lmpc, 'bo-', 'LineWidth', 1.5);
-xlabel('Day'); ylabel('Time in [70,140] [%]');
+xlabel('Day'); ylabel('Time in [80,150] [%]');
 title('Time in tight range per day');
 grid on;
 

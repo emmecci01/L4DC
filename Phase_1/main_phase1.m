@@ -21,7 +21,7 @@ dTs = 1;   % pulse duration [min]
 dmodel = discretize_pulsatile_model(model, Ts, dTs);
 
 %% 3. Fasting/rest equilibrium at target glycemia
-x1_target = 110;   % [mg/dL], within the safety zone [70,140] mg/dL
+x1_target = 110;   % [mg/dL], within the safety zone [80,150] mg/dL
 eq = compute_pulsatile_equilibrium(dmodel, x1_target);
 
 fprintf('--- Equilibrium (x1s = %.1f mg/dL) ---\n', x1_target);

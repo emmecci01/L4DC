@@ -24,14 +24,14 @@ Gm_base = X_base(1,:);
 %% Full-week performance metrics (for the report, matching Phase 3/5 style)
 fprintf('%-25s %12s %12s\n', '', 'pZMPC', 'FIT+LMPC');
 fprintf('%-25s %12.2f %12.2f\n', 'Mean glycemia [mg/dL]', mean(Gm_base), mean(Gm_lmpc));
-fprintf('%-25s %12.2f %12.2f\n', 'Time in [70,140] [%%]', ...
-    100*mean(Gm_base>=70 & Gm_base<=140), 100*mean(Gm_lmpc>=70 & Gm_lmpc<=140));
-fprintf('%-25s %12.2f %12.2f\n', 'Time in [70,180] [%%]', ...
-    100*mean(Gm_base>=70 & Gm_base<=180), 100*mean(Gm_lmpc>=70 & Gm_lmpc<=180));
+fprintf('%-25s %12.2f %12.2f\n', 'Time in [80,150] [%%]', ...
+    100*mean(Gm_base>=80 & Gm_base<=150), 100*mean(Gm_lmpc>=80 & Gm_lmpc<=150));
+fprintf('%-25s %12.2f %12.2f\n', 'Time in [80,180] [%%]', ...
+    100*mean(Gm_base>=80 & Gm_base<=180), 100*mean(Gm_lmpc>=80 & Gm_lmpc<=180));
 fprintf('%-25s %12.2f %12.2f\n', 'Time > 180 [%%]', ...
     100*mean(Gm_base>180), 100*mean(Gm_lmpc>180));
-fprintf('%-25s %12.2f %12.2f\n', 'Time < 70 [%%]', ...
-    100*mean(Gm_base<70), 100*mean(Gm_lmpc<70));
+fprintf('%-25s %12.2f %12.2f\n', 'Time < 80 [%%]', ...
+    100*mean(Gm_base<80), 100*mean(Gm_lmpc<80));
 fprintf('%-25s %12.2f %12.2f\n\n', 'Total insulin [U]', sum(U_base)*1, sum(U_lmpc)*1);
 % NOTE: total insulin above uses dTs implicitly = 1 (matches the
 % project's dTs=1min); if dTs is ever changed, multiply by dTs instead.
@@ -42,7 +42,7 @@ figure('Name','Phase 6a - Full week comparison (pZMPC vs FIT+LMPC)');
 subplot(3,1,1);
 plot(t_full/60, Gm_base, '--', 'Color', [0.5 0.5 0.5], 'LineWidth', 1.1); hold on;
 plot(t_full/60, Gm_lmpc, 'b-', 'LineWidth', 1.2);
-yline(70,'g--'); yline(140,'g--');
+yline(80,'g--'); yline(150,'g--');
 xlabel('Time [h]'); ylabel('Glycemia [mg/dL]');
 legend('pZMPC baseline','FIT (day1) + LMPC (days 2-7)','Location','best');
 title('Glycemia over the full week (same real week, seed=42)');
