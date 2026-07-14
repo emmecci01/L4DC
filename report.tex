@@ -1,0 +1,247 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Pulsatile Zone MPC and its Learning MPC Extension for\\ Closed-Loop Glycemic Control: Design and Validation}
+
+\author{
+\IEEEauthorblockN{Giovanni Antonucci, Mariachiara Bruno}
+\IEEEauthorblockA{
+Dipartimento di Ingegneria Elettrica e delle Tecnologie dell'Informazione (DIETI) \\
+Universit\`a degli Studi di Napoli Federico II, Italy \\
+\textit{Learning for Dynamics and Control} -- Prof. Luigi Gliemo -- A.A. 2025/2026
+}
+}
+
+\maketitle
+
+\begin{abstract}
+This paper documents the design and validation of two model-based closed-loop insulin delivery controllers for Type 1 Diabetes Mellitus (T1DM), implemented in the order in which they were developed. First, a baseline pulsatile Zone Model Predictive Control (pZMPC) is implemented following Abuin \emph{et al.} (2020) and Licini \emph{et al.} (2024), using a seven-state physiological pulsatile model that includes the insulin-independent effect of physical activity (PA), an asymmetric hypo/hyperglycemia cost, an Insulin-On-Board (IOB) state constraint, and a hard terminal equality constraint to an artificial equilibrium. Second, a Learning Model Predictive Control (LMPC) is built on top of the same pulsatile model, replacing the analytically computed terminal equilibrium with a terminal constraint and terminal cost learned online from closed-loop data, following the sampled safe set and cost-to-go formulation of Rosolia and Borrelli. The LMPC is seeded by one day of an unoptimized Functional Insulin Therapy (FIT) trajectory and is then let run and improve over a full week, growing its safe set day by day. Both controllers are validated in-silico on the same randomized week of meals and exercise, and the learned safe set is additionally frozen and tested, unmodified, on a previously unseen week to assess generalization. On the unseen week the frozen LMPC keeps blood glucose within the tight $[80,150]$ mg/dL zone $100\%$ of the time with zero infeasible solves, against $79.3\%$ for the memoryless pZMPC baseline run fresh on the same week.
+\end{abstract}
+
+\begin{IEEEkeywords}
+artificial pancreas, pulsatile Model Predictive Control, Learning MPC, sampled safe set, Type 1 diabetes
+\end{IEEEkeywords}
+
+\section{Introduction}
+Type 1 Diabetes Mellitus (T1DM) requires exogenous insulin administration to compensate for the autoimmune destruction of pancreatic $\beta$-cells. The Artificial Pancreas (AP) automates this task by combining a continuous glucose monitor, an insulin pump, and a control algorithm. Model Predictive Control (MPC) is the most widely adopted strategy in this domain because it explicitly handles input/state constraints and anticipates meal- and exercise-induced glucose excursions~\cite{abuin2020}. Two aspects of the state of the art motivate this work. First, pumps physically deliver insulin as trains of short micro-boluses rather than a continuous flow, which motivates formulating the MPC directly on a \emph{pulsatile} discrete-time model instead of the usual zero-order-hold discretization~\cite{abuin2020,licini2024}. Second, a fixed analytical terminal ingredient (an artificial equilibrium reached exactly at the end of a 6-hour horizon) can be either overly conservative or, under aggressive disturbances, altogether infeasible; a Learning MPC (LMPC) that constructs its terminal set and terminal cost directly from stored closed-loop data can enlarge the region of attraction iteration after iteration, without requiring an explicit invariant set computation~\cite{lmpcnotes}.
+
+This paper documents both controllers in the order they were actually implemented and connected: (i) the seven-state pulsatile physiological model and its equilibrium characterization; (ii) the baseline pZMPC of~\cite{abuin2020,licini2024}; (iii) an LMPC, built on the same pulsatile model, that learns its terminal constraint and terminal cost from a sampled safe set as in~\cite{lmpcnotes}, seeded by a single low-performing FIT trajectory and then let run and improve autonomously over one week; and (iv) a generalization test in which the safe set learned over the training week is frozen and evaluated, with no further updates, on a novel unseen week.
+
+\section{Control-Oriented Physiological Model}
+\label{sec:model}
+Following Ruan's minimal model, extended in~\cite{licini2024} with an insulin-independent physical activity (PA) subsystem, glucose-insulin dynamics are described by the affine continuous-time state-space model
+\begin{equation}
+\dot x(t) = Ax(t) + B_u u(t) + B_r r(t) + B_p p(t) + E, \quad y(t)=Cx(t),
+\label{eq:cont}
+\end{equation}
+with state $x=[x_1,\dots,x_7]^\top$: $x_1$ is blood glycemia [mg/dL] (the controlled output $y$), $x_2,x_3$ are the plasma and subcutaneous insulin delivery rates [U/min], $x_4,x_5$ are the gut and stomach carbohydrate absorption rates [g/min], and $x_6,x_7$ are the two states of the PA subsystem. The input $u(t)$ is the insulin infusion rate [U/min], $r(t)$ is the carbohydrate intake rate [g/min], and $p(t)$ is the PA intensity [\%$\dot VO_{2,\max}$]. The matrices, individualized through a regularized least-squares identification on the UVA/Padova simulator~\cite{licini2024}, are
+\begin{equation}
+A=\begin{bmatrix}
+-\theta_1 & -\theta_2 & 0 & \theta_3 & 0 & -\theta_6 & 0\\
+0 & -\tfrac1{\theta_4} & \tfrac1{\theta_4} & 0&0&0&0\\
+0&0&-\tfrac1{\theta_4}&0&0&0&0\\
+0&0&0&-\tfrac1{\theta_5}&\tfrac1{\theta_5}&0&0\\
+0&0&0&0&-\tfrac1{\theta_5}&0&0\\
+0&0&0&0&0&-\tfrac1{\theta_7}&\tfrac1{\theta_7}\\
+0&0&0&0&0&0&-\tfrac1{\theta_7}
+\end{bmatrix}\!,
+\label{eq:A}
+\end{equation}
+$B_u=\theta_4^{-1}e_3$, $B_r=\theta_5^{-1}e_5$, $B_p=\theta_7^{-1}e_7$, $E=\theta_0 e_1$, $C=e_1^\top$, where $e_i$ is the $i$-th canonical basis vector, $\theta_2$ is the insulin sensitivity, $\theta_3$ the carbohydrate factor, $\theta_0$ the basal endogenous glucose production, $\theta_1$ the glucose self-regulation rate, and $\theta_4,\theta_5,\theta_7$ are the time constants of the insulin, meal, and PA subsystems. All simulations use patient~003 of Table~I in~\cite{licini2024}, reported in Table~\ref{tab:patient}.
+
+\begin{table}[t]
+\centering
+\caption{Physiological parameters, patient 003 \cite{licini2024}.}
+\label{tab:patient}
+\footnotesize
+\begin{tabular}{@{}c c c c@{}}
+\toprule
+$\theta_0$ & $\theta_1$ & $\theta_2$ & $\theta_3$ \\
+1.597 & 0.0043 & 41.26 & 2.837 \\
+\midrule
+$\theta_4$ & $\theta_5$ & $\theta_6$ & $\theta_7$ \\
+52.21 & 32.86 & 1.291 & 3.344 \\
+\bottomrule
+\end{tabular}
+\normalsize
+\end{table}
+
+\section{Pulsatile Discretization and Equilibrium}
+\label{sec:disc}
+Rather than assuming a constant infusion between samples (zero-order hold), the insulin channel is modeled as a train of pulses of fixed period $T_s$ and short duration $\Delta T_s < T_s$, while $r$ and $p$ remain zero-order-hold~\cite{abuin2020}. Sampling the solution of \eqref{eq:cont} at $t=kT_s$ yields the discrete-time pulsatile model
+\begin{equation}
+x(k\!+\!1)=A_dx(k)+B_d^u u(k)+B_d^r r(k)+B_d^p p(k)+E_d,
+\label{eq:disc}
+\end{equation}
+with $A_d=e^{AT_s}$, $B_d^u = e^{A(T_s-\Delta T_s)}A^{-1}(e^{A\Delta T_s}-I)B_u$, $B_d^{r} = A^{-1}(e^{AT_s}-I)B_r$ (and analogously for $B_d^p$, $E_d$). We use $T_s=5$ min and $\Delta T_s=1$ min ($20\%$ duty cycle), as in~\cite{licini2024}. Because of the free-response lapse between $\Delta T_s$ and $T_s$, the discrete-time equilibria of \eqref{eq:disc} do not coincide with continuous-time equilibria of \eqref{eq:cont}; instead, a \emph{generalized equilibrium} pair $(u_s,x_s)$ only needs to satisfy $x_s=A_dx_s+B_d^u u_s+E_d$ under $r\equiv0$, while remaining inside the admissible set between samples~\cite{abuin2020}. Fixing the fasting target $x_{1,s}=110$ mg/dL and solving the resulting $5\times5$ linear system for $(x_{2,s},\dots,x_{5,s},u_s)$ (with $x_{6,s}=x_{7,s}=0$) gives the rest equilibrium used throughout this work.
+
+The same reasoning, applied to a \emph{free} equilibrium input $u_a$, defines an affine \emph{equilibrium manifold} that both controllers in Sections~\ref{sec:pzmpc}--\ref{sec:lmpc} use as an artificial/terminal target:
+\begin{equation}
+x_{1,a}=k_1 u_a + c_1,\quad x_{2,a}=k_2u_a,\quad x_{3,a}=k_3u_a,
+\label{eq:eqmap}
+\end{equation}
+obtained in cascade from rows 3, 2, 1 of $I-A_d$, e.g.\ $k_3=B_d^{u}{}_{,3}/(1-A_{d,33})$, $k_2=(A_{d,23}k_3+B_d^u{}_{,2})/(1-A_{d,22})$, $k_1=(A_{d,12}k_2+A_{d,13}k_3+B_d^u{}_{,1})/(1-A_{d,11})$, $c_1=E_{d,1}/(1-A_{d,11})$.
+
+Finally, the IOB design constant used in Sec.~\ref{sec:pzmpc}--\ref{sec:lmpc} follows~\cite{abuin2020}: with carbohydrate-to-insulin ratio $CR=\theta_2/\theta_3$, worst-case meal $CHO_{ub}=120$ g and maximum basal-suspension interval $\tau=120$ min,
+\begin{align}
+IOB_{day}&=\theta_4(x_{2,s}\!+\!x_{3,s}) + CHO_{ub}/CR + \tau U_{b},\\
+IOB_{night}&=\theta_4(x_{2,s}\!+\!x_{3,s}),
+\end{align}
+with $U_b=u_s\Delta T_s/T_s$ the continuous-equivalent basal rate, giving $CR=14.54$ g/U, $IOB_{day}=14.31$ U, $IOB_{night}=2.79$ U for patient 003.
+
+\section{Baseline Pulsatile Zone MPC}
+\label{sec:pzmpc}
+The baseline controller reproduces the pZMPC of~\cite{abuin2020}, extended in~\cite{licini2024} to include the PA disturbance $p$. At each sampling instant $k$, given the current state $\hat x$ and the announced disturbance sequences $\hat r,\hat p$ over a control horizon $N$, the controller solves
+\begin{subequations}
+\label{eq:pzmpc}
+\small
+\begin{align}
+\min_{\substack{u,u_a,y_a,\\\delta_{hyper},\delta_{hypo}}}\; & \sum_{j=0}^{N-1}\!\big[Q(x_1(j)\!-\!y_a)^2\!+\!R(u(j)\!-\!u_a)^2\big] \nonumber\\[-2pt]
+&\quad+\, \rho_{hyper}\delta_{hyper}^2 + \rho_{hypo}\delta_{hypo}^2 \label{eq:cost}\\
+\text{s.t.}\;\; & x(0)=\hat x,\\
+& x(j\!+\!1)=A_dx(j)+B_d^uu(j)+B_d^r\hat r(j)+B_d^p\hat p(j)+E_d,\\
+& 0\le u(j)\le U_{max},\quad 0\le u_a\le U_{max},\\
+& G_{min}\le x_1(j\!+\!1)\le G_{max},\\
+&\theta_4(x_2(j\!+\!1)\!+\!x_3(j\!+\!1))\le IOB(j),\\
+& x_1(N)=k_1u_a\!+\!c_1,\;\, x_2(N)=k_2u_a,\;\, x_3(N)=k_3u_a,\\
+&y_a=x_1(N),\\
+& Y_{min}\!-\!\delta_{hypo}\le y_a\le Y_{max}\!+\!\delta_{hyper},\\
+&\delta_{hyper}\ge0,\;\; \delta_{hypo}\ge0.
+\end{align}
+\normalsize
+\end{subequations}
+The dynamic term steers the predicted trajectory towards the artificial pair $(u_a,y_a)$ (an equilibrium of \eqref{eq:disc} on manifold \eqref{eq:eqmap}), while the stationary term only softly penalizes $y_a$ leaving the target zone $[Y_{min},Y_{max}]$, with $\rho_{hypo}\!\gg\!\rho_{hyper}$ to make hypoglycemia avoidance nearly a hard constraint without losing the recursive feasibility properties of zone MPC~\cite{abuin2020}. The receding-horizon law applies $u^\star(0)$ and re-solves \eqref{eq:pzmpc} at $k+1$. Table~\ref{tab:tuning} reports the tuning, identical to~\cite{licini2024} except for a $N=72$-step (6~h) horizon and a widened $[G_{min},G_{max}]$ state constraint to accommodate the larger, randomized meals of Sec.~\ref{sec:results}. Problem~\eqref{eq:pzmpc} is a convex QP, implemented in YALMIP and solved with \texttt{quadprog}.
+
+\begin{table}[t]
+\centering
+\caption{Common tuning parameters, both controllers.}
+\label{tab:tuning}
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+$N=72$ & $U_{max}\!=\!15$ U/min & $Q=1$ & $R=100$\\
+$G_{min}\!=\!54$ & $G_{max}\!=\!300$ mg/dL & $\rho_{hyper}\!=\!10^6$ & $\rho_{hypo}\!=\!10^9$\\
+$Y_{min}\!=\!80$ & $Y_{max}\!=\!150$ mg/dL & $T_s=5$ & $\Delta T_s\!=\!1$ min\\
+\bottomrule
+\end{tabular}
+\normalsize
+\end{table}
+
+Because \eqref{eq:pzmpc} imposes a \emph{hard} equality on the terminal state, occasional infeasibility is expected whenever a large meal or PA bout is still active close to the end of the 6-hour horizon and the fixed input bound $U_{max}$ cannot bring the trajectory exactly back onto manifold~\eqref{eq:eqmap}; the closed-loop simulator (Sec.~\ref{sec:results}) treats such steps with a fail-safe $u(k)=0$.
+
+\section{Learning MPC Extension}
+\label{sec:lmpc}
+Instead of relying on the analytically computed manifold~\eqref{eq:eqmap} as terminal ingredient, the LMPC constructs both the terminal constraint and the terminal cost directly from previously completed, safe closed-loop trajectories, following~\cite{lmpcnotes}.
+
+\subsection{Sampled Safe Set and Cost-to-go}
+For a control task repeated over iterations (here, days) $i=0,1,\dots$, let $X^i=[x^i[0],\dots,x^i[T_i]]$, $U^i=[u^i[0],\dots,u^i[T_i-1]]$ be the state/input trajectories of iteration $i$, and let $\mathcal O=\{x_s\}$ be the (control-invariant) rest equilibrium of Sec.~\ref{sec:disc}. Given the stage cost
+\begin{equation}
+h(x,u)=Q(x_1-x_{1,s})^2+R(u-u_s)^2,
+\label{eq:stagecost}
+\end{equation}
+positive definite relative to $\mathcal O$, the sampled safe set after iteration $j$ collects every stored state,
+\begin{equation}
+\mathcal{SS}^j=\Big\{x^i[t]\Big\}_{i=0,\dots,j;\;t=0,\dots,T_i}\cup\mathcal O,
+\label{eq:ss}
+\end{equation}
+and each stored sample is assigned its closed-loop cost-to-go, computed by backward recursion $J^i(x^i[T_i])=0$, $J^i(x^i[t])=h(x^i[t],u^i[t])+J^i(x^i[t+1])$. If $\mathcal O$ is control invariant and every iteration ends in $\mathcal O$, $\mathcal{SS}^j$ is itself control invariant, and the resulting sampled cost-to-go is a control Lyapunov function over $\mathcal{SS}^j$~\cite{lmpcnotes}.
+
+\subsection{Convex LMPC problem}
+Pooling the $M$ stored samples of $\mathcal{SS}^{j}$ into a matrix $X_{pool}\in\mathbb R^{3\times M}$ (first three, controllable states) and a cost vector $J_{pool}\in\mathbb R^{M}$, the terminal set is relaxed to its convex hull and the cost-to-go to its barycentric (piecewise-affine) interpolation, both parametrized by simplex weights $\lambda\in\mathbb R^M_{\ge0}$. At time $k$ of iteration $j{+}1$, given $\hat x=x^{j+1}[k]$, the LMPC solves
+\begin{subequations}
+\label{eq:lmpc}
+\begin{align}
+\min_{\substack{u,\lambda\ge0}}\;& \sum_{i=0}^{N-1}h(x(i),u(i)) + J_{pool}^\top\lambda \label{eq:lmpccost}\\
+\text{s.t.}\;\;& \text{dynamics, input/state/IOB constraints as in \eqref{eq:pzmpc}b--d},\nonumber\\
+& x_{1:3}(N)=X_{pool}\lambda,\quad \mathbf 1^\top\lambda=1, \label{eq:convexss}\\
+& Y_{min}\!-\!\delta_{hypo}\le x_1(N)\le Y_{max}\!+\!\delta_{hyper}. \label{eq:softzone}
+\end{align}
+\end{subequations}
+Constraint~\eqref{eq:convexss} forces the predicted terminal state onto the convex safe set $\mathcal{CS}^j=\mathrm{conv}(\mathcal{SS}^j)$, and $J_{pool}^\top\lambda$ is the corresponding convex (barycentric) interpolation of the learned value function, which for linear dynamics and convex constraints is a genuine control Lyapunov function over $\mathcal{CS}^j$~\cite{lmpcnotes}. Problem~\eqref{eq:lmpc} is still a convex QP with the same solver/tuning as \eqref{eq:pzmpc} (Table~\ref{tab:tuning}), the only structural change being $\lambda$ replacing $(u_a,y_a)$ and the equilibrium manifold.
+
+\subsection{Iterative learning algorithm}
+\label{sec:algo}
+The safe set is initialized and grown exactly as run in Phases 4--5 of the implementation:
+\begin{enumerate}
+\item \emph{Day 1 (seed).} A weak, non-optimized FIT policy -- constant basal $u_s$ plus a carbohydrate-ratio bolus $CHO/CR$ at every detected meal onset, open loop -- is simulated for one day starting at $x_s$. Its trajectory (together with $\mathcal O$) forms $\mathcal{SS}^0$.
+\item \emph{Day 2 (first LMPC iteration).} Problem~\eqref{eq:lmpc} is built on $\mathcal{SS}^0$ and run in closed loop, chained from the FIT trajectory's final state. If the day ends with final glycemia inside $[80,150]$ mg/dL it is \emph{accepted} and appended, giving $\mathcal{SS}^1$.
+\item \emph{Days 3--7.} Steps are repeated: at the start of each day the optimizer is rebuilt on the pooled, ever-growing safe set $\mathcal{SS}^{j}$, run for the day's own randomized meal/PA scenario, and -- if accepted -- appended, so that $|\mathcal{SS}^{j}|$ increases monotonically with $j$.
+\item \emph{Generalization test.} The safe set learned over the full training week is \emph{frozen} (no further updates) and used to build a single LMPC optimizer, which is then run, unchanged, on a brand-new randomized week generated with a different random seed -- analogous to a train/test split.
+\end{enumerate}
+
+\section{Results}
+\label{sec:results}
+All controllers are simulated in closed loop in MATLAB (YALMIP/\texttt{quadprog}) on randomized 7-day scenarios: three meals/day at 07:00, 12:00, 18:00 with size uniform in $[30,120]$ g, and an independent $50\%$ daily probability of a 45-minute, 4-phase exercise bout at 16:00, with intensity uniformly scaled in $[0.6,1.4]\times$ the nominal profile of~\cite{licini2024}.
+
+\subsection{Baseline pZMPC (training week)}
+Fig.~\ref{fig:baseline} shows the pZMPC of Sec.~\ref{sec:pzmpc} over the full training week (seed 42). Table~\ref{tab:results} (row pZMPC) summarizes the metrics: $96.6\%$ of the time in the tight zone and zero severe hypoglycemia, at the cost of $76/2016$ ($3.8\%$) infeasible QP solves -- concentrated on the days with the largest simulated meals -- handled by the fail-safe of Sec.~\ref{sec:pzmpc}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{fig_baseline_pzmpc.pdf}
+\caption{Baseline pZMPC, full training week: glycemia (top, target zone shaded) and pulsatile insulin infusion (bottom).}
+\label{fig:baseline}
+\end{figure}
+
+\subsection{LMPC learning across the week}
+Fig.~\ref{fig:learning} shows, day by day, the percentage of time in the tight zone and the number of infeasible LMPC solves. The seed (day 1, FIT) already reduces the cost-to-go from $J^{FIT}(x_0)\!=\!8.36\!\times\!10^4$ to $J^{LMPC}\!=\!1.09\!\times\!10^4$ on day 2 (not a same-initial-state comparison, since each day faces a different randomized scenario). Days 2--4 show infeasible solves (up to $28/288$), consistent with a still-small safe set constraining the reachable terminal manifold; from day 5 onward, once $\mathcal{SS}^j$ has grown enough, every LMPC solve is feasible, empirically illustrating the region-of-attraction growth expected from Prop.~6.1--6.5 of~\cite{lmpcnotes}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{fig_lmpc_learning.pdf}
+\caption{FIT (day 1, weak seed) + LMPC (days 2--7): tight-range performance and infeasible QP solves per day, against the pZMPC baseline on the same week.}
+\label{fig:learning}
+\end{figure}
+
+\subsection{Full-week comparison and generalization test}
+Table~\ref{tab:results} compares the full training week (FIT+LMPC vs.\ pZMPC, same scenario) and the unseen test week (seed 123), where the safe set frozen at the end of training is compared against a \emph{freshly simulated} pZMPC baseline on the same unseen week. On the training week the two controllers perform comparably, with the LMPC eliminating hyperglycemia above 180 mg/dL entirely at the cost of slightly more time below 80 mg/dL. The generalization test (Fig.~\ref{fig:generalization}) is the most informative result: the frozen LMPC, despite never having seen this week's meals or exercise pattern, keeps glycemia in the tight zone $100\%$ of the time with zero infeasible solves over all 7 days, while the memoryless pZMPC -- using the exact same model and tuning, and thus representing the best a purely analytical terminal ingredient can do without any learning -- reaches the tight zone only $79.3\%$ of the time. This indicates that the learned safe set and value function capture genuinely useful information about the closed-loop reachable dynamics, rather than simply memorizing the training week.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{fig_generalization.pdf}
+\caption{Generalization test: safe set frozen after the training week, evaluated on a previously unseen week (seed 123), against a freshly-run pZMPC baseline.}
+\label{fig:generalization}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Closed-loop performance summary.}
+\label{tab:results}
+\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & $G_m$ & Tight & [80,180] & $>\!180$ & Infeas.\\
+ & [mg/dL] & [\%] & [\%] & [\%] & [/2016]\\
+\midrule
+pZMPC (train wk) & 116.1 & 96.6 & 97.9 & 2.1 & 76\\
+FIT+LMPC (train wk) & 114.0 & 95.0 & 99.0 & 0.0 & 81\\
+\midrule
+pZMPC (test wk) & 131.1 & 79.3 & 89.5 & 9.3 & --\\
+Frozen LMPC (test wk) & 110.0 & \textbf{100.0} & \textbf{100.0} & \textbf{0.0} & \textbf{0}\\
+\bottomrule
+\end{tabular}
+\normalsize
+\end{table}
+
+\section{Conclusions}
+\label{sec:concl}
+This work implemented, in sequence, a baseline pulsatile Zone MPC for closed-loop insulin delivery and a Learning MPC extension that replaces its analytically-derived terminal ingredients with a terminal constraint and terminal cost learned online from a sampled safe set, growing iteration after iteration from a single, deliberately weak seed trajectory. Both controllers keep the patient in the tight glycemic zone for most of a stressing, randomized week of large meals and exercise. The main finding is that the learned safe set generalizes: frozen after one training week and evaluated, unmodified, on an unseen week, the LMPC outperforms a freshly-run, memoryless pZMPC baseline using the identical model and tuning, and does so with zero infeasible solves. A limitation of both controllers, observed on the baseline, is the numerical fragility of a QP with a hard terminal equality combined with widely different state/weight magnitudes ($\rho_{hypo}/Q\sim10^9$, glycemia $\mathcal O(10^2)$ vs.\ other states $\mathcal O(10^{-2})$), which occasionally prevents the solver from certifying a solution; rescaling the decision variables before solving, or softening the terminal constraint as already prototyped for diagnostic purposes, are natural next steps.
+
+\begin{thebibliography}{3}
+\bibitem{abuin2020} P. Abuin, P. S. Rivadeneira, A. Ferramosca, A. H. Gonz\'alez, ``Artificial pancreas under stable pulsatile MPC: Improving the closed-loop performance,'' \emph{Journal of Process Control}, vol. 92, pp. 246--260, 2020.
+\bibitem{licini2024} N. Licini, B. Sonzogni, P. Abuin, F. Previdi, A. H. Gonz\'alez, A. Ferramosca, ``Artificial Pancreas under stable pulsatile Model Predictive Control: including the Physical Activity effect,'' in \emph{Proc. 2024 IEEE 63rd Conference on Decision and Control (CDC)}, Milan, Italy, Dec. 2024, pp. 4028--4033.
+\bibitem{lmpcnotes} L. Gliemo (Ed.), \emph{Learning for Dynamics and Control -- Lecture Notes, Ch.~6--7: Learning Safe Sets and Value Functions; MPC with Learned Safe Sets and Lyapunov Functions}, Universit\`a degli Studi di Napoli Federico II, A.A. 2025/2026, unpublished course material.
+\end{thebibliography}
+
+\end{document}

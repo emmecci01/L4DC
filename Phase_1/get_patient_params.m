@@ -15,9 +15,29 @@ switch patient_id
         theta.theta5 = 29.1351;
         theta.theta6 = 1.5573;
         theta.theta7 = 5.4441;
+    case 3
+        % Sampled Safe Set augmented not at every iteration
+        theta.theta0 = 1.5972;
+        theta.theta1 = 0.0043;
+        theta.theta2 = 41.2591;
+        theta.theta3 = 2.8372;
+        theta.theta4 = 52.206;
+        theta.theta5 = 32.8563;
+        theta.theta6 = 1.2914;
+        theta.theta7 = 3.3443;
+    case 8
+        % Farthest from patient 1 (normalized distance 1.35) 
+        theta.theta0 = 1.4514;
+        theta.theta1 = 0.0051;
+        theta.theta2 = 41.0676;
+        theta.theta3 = 4.6739;
+        theta.theta4 = 50.0135;
+        theta.theta5 = 32.3100;
+        theta.theta6 = 2.0324;
+        theta.theta7 = 18.0647;
     otherwise
         error('get_patient_params:unsupportedPatient', ...
-            ['Only patient 1 is currently implemented in this project ', ...
-             '(single-patient study, see project scope discussion).']);
+            ['Only patients 1 (reference) and 8 ', ...
+             '(farthest from 1) are currently implemented in this project.']);
 end
 end
