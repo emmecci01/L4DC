@@ -9,7 +9,7 @@ if ~exist(outDir, 'dir')
 end
 
 %% 1. Patient selection and continuous-time model
-patient_id = 3;
+patient_id = 8;
 theta = get_patient_params(patient_id);
 model = build_continuous_model(theta);
 
