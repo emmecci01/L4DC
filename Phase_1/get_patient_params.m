@@ -35,9 +35,19 @@ switch patient_id
         theta.theta5 = 32.3100;
         theta.theta6 = 2.0324;
         theta.theta7 = 18.0647;
+     case 'mariachiara'
+        % Mariachiara's own parameters
+        theta.theta0 = 1.4460;
+        theta.theta1 = 0.0040;
+        theta.theta2 = 64.8760;
+        theta.theta3 = 6.5012;
+        theta.theta4 = 50.2567;
+        theta.theta5 = 27.9180;
+        theta.theta6 = 1.6364;
+        theta.theta7 = 5.7052;
     otherwise
         error('get_patient_params:unsupportedPatient', ...
-            ['Only patients 1 (reference) and 8 ', ...
-             '(farthest from 1) are currently implemented in this project.']);
+            ['Only patients 1 (reference), patient 3 (not agumented SS), 8 ', ...
+             '(farthest from 1) and Mariachiara are currently implemented in this project.']);
 end
 end
